@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>AI Wellness Assistant</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+  <!-- Markdown parser -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <style>
+    :root {
+      --bg: linear-gradient(135deg, #0f172a, #1e293b);
+      --glass: rgba(255,255,255,0.05);
+      --text: white;
+      --ai-bg: rgba(255,255,255,0.08);
+      --input-bg: rgba(255,255,255,0.08);
+      --border: rgba(255,255,255,0.1);
+    }
+
+    body.light {
+      --bg: linear-gradient(135deg, #f3f4f6, #e5e7eb);
+      --glass: rgba(255,255,255,0.6);
+      --text: black;
+      --ai-bg: rgba(0,0,0,0.05);
+      --input-bg: rgba(0,0,0,0.05);
+      --border: rgba(0,0,0,0.1);
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      transition: 0.3s;
+    }
+
+    .app {
+      width: 95%;
+      max-width: 900px;
+      height: 90vh;
+      display: flex;
+      flex-direction: column;
+      backdrop-filter: blur(30px);
+      background: var(--glass);
+      border-radius: 20px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .header {
+      padding: 15px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+    }
+
+    .toggle-btn {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      padding: 6px 10px;
+      border-radius: 20px;
+      border: none;
+      cursor: pointer;
+      background: var(--ai-bg);
+      color: var(--text);
+    }
+
+    .chat-container {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      scroll-behavior: smooth;
+    }
+
+    .message {
+      max-width: 70%;
+      padding: 12px 16px;
+      border-radius: 18px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .user {
+      align-self: flex-end;
+      background: linear-gradient(135deg,#6366f1,#4f46e5);
+      color: white;
+    }
+
+    .ai {
+      align-self: flex-start;
+      background: var(--ai-bg);
+      color: var(--text);
+    }
+
+    .timestamp {
+      font-size: 10px;
+      opacity: 0.6;
+      margin-top: 4px;
+    }
+
+    .input-area {
+      display: flex;
+      gap: 10px;
+      padding: 15px;
+      border-top: 1px solid var(--border);
+    }
+
+    .input-area input {
+      flex: 1;
+      padding: 12px;
+      border-radius: 12px;
+      border: none;
+      outline: none;
+      background: var(--input-bg);
+      color: var(--text);
+    }
+
+    .input-area button {
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    #sendBtn { background:#6366f1; color:white; }
+    #stopBtn { background:#ef4444; color:white; }
+
+    #scrollBtn {
+      position:absolute;
+      bottom:90px;
+      right:20px;
+      background:#6366f1;
+      color:white;
+      border:none;
+      padding:8px 12px;
+      border-radius:20px;
+      display:none;
+      cursor:pointer;
+    }
+
+    .typing {
+      display:flex;
+      gap:5px;
+    }
+
+    .dot {
+      width:6px;
+      height:6px;
+      background:white;
+      border-radius:50%;
+      animation:bounce 1.4s infinite;
+    }
+
+    .dot:nth-child(2){animation-delay:0.2s;}
+    .dot:nth-child(3){animation-delay:0.4s;}
+
+    @keyframes bounce{
+      0%,80%,100%{transform:scale(0);}
+      40%{transform:scale(1);}
+    }
+
+  </style>
+</head>
+
+<body>
+
+<div class="app">
+  <button class="toggle-btn" onclick="toggleTheme()">🌙</button>
+  <div class="header">AI Wellness Assistant</div>
+
+  <div class="chat-container" id="chat"></div>
+
+  <button id="scrollBtn" onclick="scrollToBottom()">↓</button>
+
+  <div class="input-area">
+    <input type="text" id="message" placeholder="Share what's on your mind..."/>
+    <button id="sendBtn" onclick="sendMessage()">Send</button>
+    <button id="stopBtn" onclick="stopTyping()">Stop</button>
+  </div>
+</div>
+
+<script>
+
+let isTyping=false;
+let stopRequested=false;
+
+const chat=document.getElementById("chat");
+const sendBtn=document.getElementById("sendBtn");
+
+function toggleTheme(){
+  document.body.classList.toggle("light");
+  localStorage.setItem("theme",
+    document.body.classList.contains("light")?"light":"dark");
+}
+
+if(localStorage.getItem("theme")==="light"){
+  document.body.classList.add("light");
+}
+
+function createMessage(text,type){
+  const div=document.createElement("div");
+  div.className="message "+type;
+
+  const content=document.createElement("div");
+  content.innerHTML=marked.parse(text);
+
+  const time=document.createElement("div");
+  time.className="timestamp";
+  time.innerText=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+
+  div.appendChild(content);
+  div.appendChild(time);
+  return div;
+}
+
+function createTypingIndicator(){
+  const typing=document.createElement("div");
+  typing.className="message ai typing";
+  typing.innerHTML="<div class='dot'></div><div class='dot'></div><div class='dot'></div>";
+  return typing;
+}
+
+async function sendMessage(){
+  if(isTyping) return;
+
+  const input=document.getElementById("message");
+  const message=input.value.trim();
+  if(!message) return;
+
+  isTyping=true;
+  stopRequested=false;
+  sendBtn.disabled=true;
+
+  const userDiv=createMessage(message,"user");
+  chat.appendChild(userDiv);
+  saveChat();
+
+  input.value="";
+  chat.scrollTop=chat.scrollHeight;
+
+  const typingDiv=createTypingIndicator();
+  chat.appendChild(typingDiv);
+
+  const res=await fetch("/api/ask",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({message})
+  });
+
+  const data=await res.json();
+  typingDiv.remove();
+
+  const aiDiv=createMessage("", "ai");
+  chat.appendChild(aiDiv);
+
+  typeWriter(aiDiv,data.reply);
+
+  isTyping=false;
+  sendBtn.disabled=false;
+
+  saveChat();
+}
+
+function typeWriter(element, text) {
+  let i = 0;
+  const content = element.querySelector("div");
+
+  function type() {
+    if (stopRequested) return;
+
+    if (i < text.length) {
+      content.innerText = text.substring(0, i);
+      i++;
+      chat.scrollTop = chat.scrollHeight;
+      setTimeout(type, 10);
+    } else {
+      // 🔥 After typing finishes → render proper Markdown
+      content.innerHTML = marked.parse(text);
+      saveChat();
+    }
+  }
+
+  type();
+}
+
+
+function stopTyping(){
+  stopRequested=true;
+  isTyping=false;
+  sendBtn.disabled=false;
+}
+
+function saveChat(){
+  localStorage.setItem("chatHistory",chat.innerHTML);
+}
+
+function loadChat(){
+  const saved=localStorage.getItem("chatHistory");
+  if(saved) chat.innerHTML=saved;
+}
+
+function scrollToBottom(){
+  chat.scrollTop=chat.scrollHeight;
+}
+
+chat.addEventListener("scroll",()=>{
+  const scrollBtn=document.getElementById("scrollBtn");
+  if(chat.scrollTop+chat.clientHeight<chat.scrollHeight-100){
+    scrollBtn.style.display="block";
+  }else{
+    scrollBtn.style.display="none";
+  }
+});
+
+window.onload=loadChat;
+
+</script>
+
+</body>
+</html>
